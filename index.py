@@ -1,4 +1,5 @@
 from pathlib import Path
+import json
 
 class Index:
     
@@ -6,6 +7,23 @@ class Index:
     def __init__(self, repository):
         self.repository = repository
         self._entries = {}
+        self.load()
+
+    def load(self):
+        if not self.repository.index_file.exists():
+            self._entries = {}
+            return
+
+        if self.repository.index_file.stat().st_size == 0:
+            self._entries = {}
+            return
+
+        with open(self.repository.index_file, "r") as f:
+            self._entries = json.load(f)
+
+    def save(self):
+        with open(self.repository.index_file, "w") as f:
+            json.dump(self._entries, f, indent=4)
 
     def stage(self, file_path, oid):
         """
@@ -13,6 +31,7 @@ class Index:
         and the object ID that represents its contents.
         """
         self._entries[file_path]=oid
+        self.save()
         print(file_path, " added to stage.")
         return        
 
@@ -21,6 +40,7 @@ class Index:
         Remove a file from the staging area.
         """
         self._entries.pop(file_path,None) # stricter check: custom->FileNotStaged error
+        self.save()
         print(file_path," removed from stage.")
         
 
@@ -42,3 +62,4 @@ class Index:
         Empty the staging area after a commit.
         """
         self._entries.clear()
+        self.save()

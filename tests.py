@@ -1,117 +1,138 @@
 from pathlib import Path
+import subprocess
 import shutil
-
-from repository import Repository
-from objects import Blob
-from commands.add import add
-
-# -----------------------------
-# Setup
-# -----------------------------
+import os
 
 TEST_REPO = Path("test_repo")
+
+# ----------------------------
+# Clean old repository
+# ----------------------------
 
 if TEST_REPO.exists():
     shutil.rmtree(TEST_REPO)
 
 TEST_REPO.mkdir()
 
-print("=" * 50)
-print("Creating Repository")
-print("=" * 50)
+print("=" * 60)
+print("TinyGit Integration Test")
+print("=" * 60)
 
-Repository.init(TEST_REPO)
+ROOT = Path(__file__).parent.resolve()
+CLI = ROOT / "cli.py"
 
-repo = Repository.find(TEST_REPO)
+# ----------------------------
+# init
+# ----------------------------
 
-assert repo.git_dir.exists()
-assert repo.objects_dir.exists()
+print("\n[1] Initializing repository")
 
-print("✓ Repository created")
+subprocess.run(
+    ["python", str(CLI), "init"],
+    cwd=TEST_REPO,
+    check=True,
+)
 
-# -----------------------------
-# Blob Test
-# -----------------------------
+assert (TEST_REPO / ".git").exists()
 
-print("\nTesting Blob")
+print("✓ init passed")
 
-blob = Blob(b"Hello TinyGit")
+# ----------------------------
+# create file
+# ----------------------------
 
-assert blob.content == b"Hello TinyGit"
-assert len(blob.oid) == 64
+hello = TEST_REPO / "hello.txt"
 
-print("✓ Blob created")
-print("OID:", blob.oid)
+hello.write_text("Version 1")
 
-# -----------------------------
-# Object Store Test
-# -----------------------------
+# ----------------------------
+# add
+# ----------------------------
 
-print("\nTesting Object Store")
+print("\n[2] Adding file")
 
-repo.object_store.store(blob)
+subprocess.run(
+    ["python", str(CLI), "add", "hello.txt"],
+    cwd=TEST_REPO,
+    check=True,
+)
 
-object_path = repo.object_store._object_path(blob.oid)
+print("✓ add passed")
 
-assert object_path.exists()
+# ----------------------------
+# first commit
+# ----------------------------
 
-print("✓ Blob stored")
+print("\n[3] First commit")
 
-loaded = repo.object_store.read(blob.oid)
+first = subprocess.run(
+    ["python", str(CLI), "commit", "Initial commit"],
+    cwd=TEST_REPO,
+    capture_output=True,
+    text=True,
+    check=True,
+)
 
-assert loaded.content == blob.content
-assert loaded.oid == blob.oid
+print(first.stdout)
 
-print("✓ Blob read correctly")
+first_oid = first.stdout.strip().split()[-1]
 
-# -----------------------------
-# Index Test
-# -----------------------------
+# ----------------------------
+# modify file
+# ----------------------------
 
-print("\nTesting Index")
+hello.write_text("Version 2")
 
-repo.index.stage("hello.txt", blob.oid)
+# ----------------------------
+# add again
+# ----------------------------
 
-assert repo.index.is_staged("hello.txt")
-assert repo.index.entries()["hello.txt"] == blob.oid
+subprocess.run(
+    ["python", str(CLI), "add", "hello.txt"],
+    cwd=TEST_REPO,
+    check=True,
+)
 
-print("✓ File staged")
+# ----------------------------
+# second commit
+# ----------------------------
 
-repo2 = Repository.find(TEST_REPO)
+print("\n[4] Second commit")
 
-assert repo2.index.is_staged("hello.txt")
+second = subprocess.run(
+    ["python", str(CLI), "commit", "Second commit"],
+    cwd=TEST_REPO,
+    capture_output=True,
+    text=True,
+    check=True,
+)
 
-print("✓ Index persistence works")
+print(second.stdout)
 
-# -----------------------------
-# Add Command Test
-# -----------------------------
+second_oid = second.stdout.strip().split()[-1]
 
-print("\nTesting add command")
+assert first_oid != second_oid
 
-hello = TEST_REPO / "sample.txt"
+print("✓ commit passed")
 
-hello.write_text("TinyGit Integration Test")
+# ----------------------------
+# checkout first
+# ----------------------------
 
-current = Path.cwd()
+print("\n[5] Checkout first commit")
 
-try:
-    # Repository.find() searches upward from cwd,
-    # so temporarily move into the test repository.
-    import os
-    os.chdir(TEST_REPO)
+subprocess.run(
+    ["python", str(CLI), "checkout", first_oid],
+    cwd=TEST_REPO,
+    check=True,
+)
 
-    add("sample.txt")
+content = hello.read_text()
 
-    repo3 = Repository.find()
+assert content == "Version 1"
 
-    assert repo3.index.is_staged("sample.txt")
+print("✓ checkout passed")
 
-    print("✓ add() works")
-
-finally:
-    os.chdir(current)
-
-print("\n" + "=" * 50)
+print("\n" + "=" * 60)
 print("ALL TESTS PASSED")
-print("=" * 50)
+print("=" * 60)

@@ -21,3 +21,4 @@ class ObjectNotFoundError(TinyGitError):
 class InvalidObjectError(TinyGitError):
     """Raised when an object is malformed."""
     pass
+
