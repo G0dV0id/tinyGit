@@ -135,7 +135,7 @@ Run the integration script with:
 python tests.py
 ```
 
-The script exercises initialisation, staging, committing, object/index persistence, history, and checkout. **Important:** the current script creates and deletes a directory named `test_repo` in its working directory. Run it only from a disposable directory, and do not keep important data in a directory with that name.
+The script exercises initialisation, staging, committing, index persistence across separate CLI processes, history, and checkout. It uses a temporary directory and cleans it up automatically, so it does not touch a pre-existing project folder.
 
 ## Next engineering steps
 
