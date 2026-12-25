@@ -4,6 +4,10 @@ A small Git-inspired version-control system implemented in Python to understand 
 
 The project focuses on the core data model rather than reproducing the full Git command set. It currently supports repository initialisation, staging a file, committing snapshots, viewing history, and checking out a commit.
 
+## Project status
+
+The learning implementation is complete within its deliberately limited scope. It demonstrates a working object/index/reference model and a small command set; it is not compatible with Git's exact object format or full CLI. The items under further work are possible extensions, not implemented features.
+
 ## Why this project exists
 
 Git is easy to use without understanding what it is doing. I built tinyGit to explore the mechanisms underneath familiar commands:
