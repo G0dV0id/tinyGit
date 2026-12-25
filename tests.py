@@ -1,138 +1,86 @@
-from pathlib import Path
+"""Safe end-to-end integration test for tinyGit.
+
+Run from the repository root with: python tests.py
+
+The test uses a temporary directory and never deletes a user-created folder.
+"""
 import subprocess
-import shutil
-import os
+import sys
+import tempfile
+from pathlib import Path
 
-TEST_REPO = Path("test_repo")
-
-# ----------------------------
-# Clean old repository
-# ----------------------------
-
-if TEST_REPO.exists():
-    shutil.rmtree(TEST_REPO)
-
-TEST_REPO.mkdir()
-
-print("=" * 60)
-print("TinyGit Integration Test")
-print("=" * 60)
 
 ROOT = Path(__file__).parent.resolve()
 CLI = ROOT / "cli.py"
 
-# ----------------------------
-# init
-# ----------------------------
 
-print("\n[1] Initializing repository")
+def run_cli(repo_dir: Path, *args: str, capture_output: bool = False):
+    return subprocess.run(
+        [sys.executable, str(CLI), *args],
+        cwd=repo_dir,
+        check=True,
+        capture_output=capture_output,
+        text=True,
+    )
 
-subprocess.run(
-    ["python", str(CLI), "init"],
-    cwd=TEST_REPO,
-    check=True,
-)
 
-assert (TEST_REPO / ".git").exists()
+def main() -> None:
+    print("=" * 60)
+    print("tinyGit Integration Test")
+    print("=" * 60)
 
-print("✓ init passed")
+    with tempfile.TemporaryDirectory(prefix="tinygit-test-") as temp_dir:
+        test_repo = Path(temp_dir) / "repo"
+        test_repo.mkdir()
 
-# ----------------------------
-# create file
-# ----------------------------
+        print("\n[1] Initialising repository")
+        run_cli(test_repo, "init")
+        assert (test_repo / ".git").is_dir()
+        print("✓ init passed")
 
-hello = TEST_REPO / "hello.txt"
+        hello = test_repo / "hello.txt"
+        hello.write_text("Version 1", encoding="utf-8")
 
-hello.write_text("Version 1")
+        print("\n[2] Staging and creating first commit")
+        run_cli(test_repo, "add", "hello.txt")
+        first = run_cli(
+            test_repo,
+            "commit",
+            "Initial commit",
+            capture_output=True,
+        )
+        first_oid = first.stdout.strip().split()[-1]
+        print("First commit:", first_oid)
 
-# ----------------------------
-# add
-# ----------------------------
+        print("\n[3] Creating second commit")
+        hello.write_text("Version 2", encoding="utf-8")
+        run_cli(test_repo, "add", "hello.txt")
+        second = run_cli(
+            test_repo,
+            "commit",
+            "Second commit",
+            capture_output=True,
+        )
+        second_oid = second.stdout.strip().split()[-1]
+        assert first_oid != second_oid
+        print("Second commit:", second_oid)
+        print("✓ commit passed")
 
-print("\n[2] Adding file")
+        print("\n[4] Checking out the first commit")
+        run_cli(test_repo, "checkout", first_oid)
+        assert hello.read_text(encoding="utf-8") == "Version 1"
+        print("✓ checkout passed")
 
-subprocess.run(
-    ["python", str(CLI), "add", "hello.txt"],
-    cwd=TEST_REPO,
-    check=True,
-)
+        print("\n[5] Reading commit history")
+        history = run_cli(test_repo, "log", capture_output=True)
+        assert first_oid in history.stdout
+        print("✓ log passed")
 
-print("✓ add passed")
+    print("\n" + "=" * 60)
+    print("ALL TESTS PASSED")
+    print("Temporary test repository cleaned up automatically.")
+    print("=" * 60)
 
-# ----------------------------
-# first commit
-# ----------------------------
 
-print("\n[3] First commit")
-
-first = subprocess.run(
-    ["python", str(CLI), "commit", "Initial commit"],
-    cwd=TEST_REPO,
-    capture_output=True,
-    text=True,
-    check=True,
-)
-
-print(first.stdout)
-
-first_oid = first.stdout.strip().split()[-1]
-
-# ----------------------------
-# modify file
-# ----------------------------
-
-hello.write_text("Version 2")
-
-# ----------------------------
-# add again
-# ----------------------------
-
-subprocess.run(
-    ["python", str(CLI), "add", "hello.txt"],
-    cwd=TEST_REPO,
-    check=True,
-)
-
-# ----------------------------
-# second commit
-# ----------------------------
-
-print("\n[4] Second commit")
-
-second = subprocess.run(
-    ["python", str(CLI), "commit", "Second commit"],
-    cwd=TEST_REPO,
-    capture_output=True,
-    text=True,
-    check=True,
-)
-
-print(second.stdout)
-
-second_oid = second.stdout.strip().split()[-1]
-
-assert first_oid != second_oid
-
-print("✓ commit passed")
-
-# ----------------------------
-# checkout first
-# ----------------------------
-
-print("\n[5] Checkout first commit")
-
-subprocess.run(
-    ["python", str(CLI), "checkout", first_oid],
-    cwd=TEST_REPO,
-    check=True,
-)
-
-content = hello.read_text()
-
-assert content == "Version 1"
-
-print("✓ checkout passed")
-
-print("\n" + "=" * 60)
-print("ALL TESTS PASSED")
-print("=" * 60)
+if __name__ == "__main__":
+    main()
